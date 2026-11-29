@@ -19,7 +19,7 @@ UnderText shows live English subtitles with a Chinese translation underneath, in
 </p>
 <p align="center"><sub>Recorded on a MacBook Air M4, side-by-side layout. The faded words are still being recognised or translated.</sub></p>
 
-You can caption everything your Mac plays (YouTube, Zoom, Google Meet, Teams), whether it comes out of the speakers or your headphones, your microphone or headset microphone, or both at once (handy in meetings). When headphones are connected, the settings say so and offer what you hear in them, their microphone, or both. Recording what the Mac plays needs macOS 14.2 or later; on older systems you can route the sound through [BlackHole](https://github.com/ExistentialAudio/BlackHole) instead. The Chinese shows up before the speaker has finished the sentence. Each speaker gets a label (S1, S2, …), and a new paragraph starts when the speaker changes or pauses. The subtitle window can be locked in place so clicks go through it to whatever is underneath, and it stays put on every desktop as you swipe between them. If you use it for hours on a MacBook Air, turn on power saving to keep it cool.
+It captions system audio (YouTube, Zoom, Google Meet, Teams), your microphone, or both at once. Chinese translations appear before a sentence even finishes, with speaker labels (S1, S2…) and automatic paragraph breaks. The subtitle window supports click-through locking and stays visible across desktops, with a power-saving mode for long sessions on MacBook Air.
 
 ## How it works
 
