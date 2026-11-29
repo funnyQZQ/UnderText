@@ -27,6 +27,13 @@ sentencepiece-rust = { version = "0.1", optional = true }
 [target.'cfg(target_os = "macos")'.dependencies]
 sherpa-onnx = { version = "2", default-features = false, features = ["shared"] }
 ct2rs = { version = "0.10", default-features = false, features = ["ruy", "accelerate"], optional = true }
+# recording what the Mac plays (Core Audio process taps, system_audio.rs)
+libc = "0.2"
+objc2 = "0.6"
+objc2-core-audio = { version = "0.3", default-features = false, features = ["std", "AudioHardware", "AudioHardwareDeprecated", "objc2", "objc2-core-audio-types", "objc2-foundation"] }
+objc2-core-audio-types = { version = "0.3", default-features = false, features = ["std", "CoreAudioBaseTypes"] }
+objc2-core-foundation = { version = "0.3", default-features = false, features = ["std", "CFString", "CFDictionary"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSDictionary", "NSObject", "NSString", "NSUUID", "NSValue"] }
 
 [target.'cfg(not(target_os = "macos"))'.dependencies]
 sherpa-onnx = "2"

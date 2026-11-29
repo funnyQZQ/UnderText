@@ -4,7 +4,7 @@
 //! folder: Hugging Face (funnyQZQ/undertext-models) and ModelScope (funnyqzq/undertext-models,
 //! fast in mainland China). Before starting, both are tried with a small request and the
 //! faster one is used; if a file fails or stalls there, it is fetched from the other one.
-//! Each file is fetched with the system `curl` into `<name>.part`, which is resumed on the
+//! Each file is fetched with the system `curl` (through the macOS system proxy, if set) into `<name>.part`, which is resumed on the
 //! next attempt (also from the other server) and renamed when complete. Progress goes to
 //! the settings window as `download` events. When neither server works, the error asks the
 //! settings window to explain how to download the files by hand (`manual`).
@@ -225,7 +225,7 @@ fn fastest() -> [&'static Server; 2] {
     let speed = |server: &'static Server| {
         std::thread::spawn(move || {
             // no --fail: the speed is read even when the request ends early
-            let out = Command::new("curl")
+            let out = crate::net::curl()
                 .args(["-L", "--silent", "--max-time", "10", "--range", "0-1048575", "-o", "/dev/null"])
                 .args(["-w", "%{http_code} %{speed_download} %{size_download}"])
                 .arg(format!("{}/{PROBE}", server.base))
@@ -288,7 +288,7 @@ fn run(
         for server in servers.clone() {
             let url = format!("{}/{}", server.base, job.rel);
             let before = file_len(&part);
-            let mut cmd = Command::new("curl");
+            let mut cmd = crate::net::curl();
             cmd.args(["-L", "--fail", "--silent", "--show-error", "--retry", "3", "--connect-timeout", "20"])
                 .args(["--speed-limit", &STALL_BYTES_PER_S.to_string(), "--speed-time", &STALL_S.to_string()])
                 .args(["-C", "-", "-o"])

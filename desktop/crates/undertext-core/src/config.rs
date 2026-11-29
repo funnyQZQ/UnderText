@@ -19,13 +19,18 @@ pub enum SourceKind {
     Mic,
     /// A WAV file, optionally played through the speakers.
     Wav,
+    /// Everything the Mac plays, through speakers or headphones (macOS 14.2+).
+    System,
+    /// What the Mac plays plus the input device (`device`), mixed.
+    #[serde(rename = "system_mic")]
+    SystemMic,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AudioConfig {
     pub source: SourceKind,
-    /// Input device name substring; empty = system default.
+    /// Input device name substring; empty = system default. Also the microphone for `system_mic`.
     pub device: String,
     pub wav_path: String,
     /// WAV: play through the speakers and pace the pipeline by playback.
@@ -236,11 +241,29 @@ pub struct UiConfig {
     pub layout: String,
     /// JSONL event log for latency analysis; empty = off.
     pub log_path: String,
+    /// The subtitle window stays where it is and clicks go through it to what is underneath.
+    pub click_through: bool,
+    /// Show the subtitle window on every desktop (Space), in the same place.
+    pub all_spaces: bool,
 }
 
 impl Default for UiConfig {
     fn default() -> Self {
-        Self { history: 2, paragraphs: ParagraphConfig::default(), font_size: 22, font_size_en: 15, opacity: 0.55, show_english: true, layout: "stacked".into(), log_path: String::new() }
+        Self { history: 2, paragraphs: ParagraphConfig::default(), font_size: 22, font_size_en: 15, opacity: 0.55, show_english: true, layout: "stacked".into(), log_path: String::new(), click_through: false, all_spaces: true }
+    }
+}
+
+/// Checking undertext.leo-draw.xyz for a newer version of the app.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct UpdatesConfig {
+    /// Look for a new version shortly after launch and then once a day.
+    pub check: bool,
+}
+
+impl Default for UpdatesConfig {
+    fn default() -> Self {
+        Self { check: true }
     }
 }
 
@@ -267,6 +290,7 @@ pub struct AppConfig {
     pub performance: PerformanceConfig,
     pub diarization: DiarizationConfig,
     pub ui: UiConfig,
+    pub updates: UpdatesConfig,
 }
 
 impl Default for AppConfig {
@@ -285,6 +309,7 @@ impl Default for AppConfig {
             performance: PerformanceConfig::default(),
             diarization: DiarizationConfig::default(),
             ui: UiConfig::default(),
+            updates: UpdatesConfig::default(),
         }
     }
 }

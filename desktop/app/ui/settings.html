@@ -98,6 +98,17 @@
     border-radius: 10px; padding: 9px 12px; margin-bottom: 16px;
   }
   .banner span { flex: 1; }
+  .banner.info {
+    background: color-mix(in srgb, var(--accent) 9%, var(--card));
+    border-color: color-mix(in srgb, var(--accent) 30%, transparent);
+    align-items: flex-start;
+  }
+  .banner.info .body { flex: 1; min-width: 0; }
+  .banner.info .head { font-weight: 600; }
+  .banner.info ul { margin: 4px 0 0; padding-left: 16px; color: var(--secondary); }
+  .banner.info .btns { display: flex; gap: 6px; flex: none; }
+  #update_msg.ok { color: var(--green); }
+  #update_msg.bad { color: var(--red); }
 
   /* cards */
   h2 { font-size: 13px; font-weight: 600; margin: 0 4px 7px; }
@@ -125,6 +136,9 @@
   .row .ctl.wide { flex: 0 1 290px; min-width: 150px; }
   .unit { color: var(--secondary); line-height: 22px; width: 10px; }
   .note { color: var(--secondary); font-size: 11.5px; margin: -13px 4px 20px; }
+  .route { display: flex; flex-wrap: wrap; gap: 2px 14px; color: var(--secondary); font-size: 11.5px; }
+  .route b { font-weight: 500; color: var(--label); }
+  .segmented input:disabled + span { opacity: 0.4; }
   .hidden { display: none !important; }
 
   /* subtitle preview */
@@ -362,6 +376,17 @@
     </div>
   </div>
 
+  <div class="banner info hidden" id="update_banner" role="status">
+    <div class="body">
+      <div class="head" id="update_head"></div>
+      <ul id="update_notes"></ul>
+    </div>
+    <div class="btns">
+      <button id="update_later">以后再说</button>
+      <button id="update_download" class="default">下载</button>
+    </div>
+  </div>
+
   <div class="banner hidden" id="model_banner">
     <span id="model_banner_text"></span>
     <button id="show_models">查看</button>
@@ -374,13 +399,17 @@
       <div class="text"><span class="label">收听</span></div>
       <div class="ctl">
         <div class="segmented" role="radiogroup" aria-label="收听">
-          <label><input type="radio" name="source" value="mic"><span>输入设备</span></label>
-          <label><input type="radio" name="source" value="wav"><span>音频文件</span></label>
+          <label><input type="radio" name="source" value="system"><span id="src_system_label">电脑播放的声音</span></label>
+          <label><input type="radio" name="source" value="mic"><span id="src_mic_label">麦克风</span></label>
+          <label><input type="radio" name="source" value="system_mic"><span>两者同时</span></label>
         </div>
       </div>
     </div>
-    <div class="row" data-src="mic">
-      <div class="text"><label for="device">输入设备</label></div>
+    <div class="row" data-src="system mic system_mic">
+      <div class="text"><div class="route" id="route_line">正在读取音频设备…</div></div>
+    </div>
+    <div class="row" data-src="mic system_mic">
+      <div class="text"><label for="device">麦克风</label></div>
       <div class="ctl wide">
         <span class="popup"><select id="device"></select></span>
         <button id="refresh" class="icon-btn" title="刷新设备列表" aria-label="刷新设备列表">
@@ -388,20 +417,8 @@
         </button>
       </div>
     </div>
-    <div class="row" data-src="wav">
-      <div class="text"><label for="wav_path">WAV 文件</label></div>
-      <div class="ctl wide"><input type="text" id="wav_path" spellcheck="false"><button id="pick_wav">选择…</button></div>
-    </div>
-    <div class="row" data-src="wav">
-      <div class="text"><label for="play">播放音频</label><span class="desc">字幕跟着播放进度走</span></div>
-      <div class="ctl"><input type="checkbox" class="switch" id="play"></div>
-    </div>
-    <div class="row" data-src="wav">
-      <div class="text"><label for="output_device">输出设备</label></div>
-      <div class="ctl wide"><span class="popup"><select id="output_device"></select></span></div>
-    </div>
   </div>
-  <p class="note" id="mic_note">要给这台 Mac 正在播放的声音（比如会议、视频）加字幕：先安装 BlackHole，在“音频 MIDI 设置”里把它加进一个“多输出设备”，然后在这里选择 BlackHole。</p>
+  <p class="note" id="source_note"></p>
 
   <h2>字幕</h2>
   <div class="card">
@@ -452,11 +469,41 @@
     </div>
   </div>
 
+  <h2>字幕窗口</h2>
+  <div class="card">
+    <div class="row">
+      <div class="text"><label for="click_through">锁定位置，鼠标可以穿透</label>
+        <span class="desc">字幕窗口固定不动，点击会直接落到下面的内容上。要移动或调整大小时先关掉（菜单栏里也可以切换）。</span></div>
+      <div class="ctl"><input type="checkbox" class="switch" id="click_through"></div>
+    </div>
+    <div class="row">
+      <div class="text"><label for="all_spaces">在所有桌面上显示</label>
+        <span class="desc">左右切换桌面时，字幕窗口跟着显示在屏幕上的同一位置。全屏应用里不会显示。</span></div>
+      <div class="ctl"><input type="checkbox" class="switch" id="all_spaces"></div>
+    </div>
+  </div>
+
   <div class="card">
     <div class="row">
       <div class="text"><label for="power_saving">省电模式</label>
         <span class="desc">语音识别改用能效核心，翻译模型调用得更少。字幕会稍晚一点出现。</span></div>
       <div class="ctl"><input type="checkbox" class="switch" id="power_saving"></div>
+    </div>
+  </div>
+
+  <h2>关于</h2>
+  <div class="card">
+    <div class="row">
+      <div class="text"><span class="label">版本</span></div>
+      <div class="ctl"><span class="unit" id="app_version" style="width:auto"></span></div>
+    </div>
+    <div class="row">
+      <div class="text"><label for="check_updates">自动检查更新</label></div>
+      <div class="ctl"><input type="checkbox" class="switch" id="check_updates"></div>
+    </div>
+    <div class="row">
+      <div class="text"><span id="update_msg"></span></div>
+      <div class="ctl"><button id="check_update">检查更新</button></div>
     </div>
   </div>
 
@@ -641,7 +688,6 @@
     try {
       const d = await invoke('list_devices');
       fillSelect($('device'), d.inputs, cfg.audio.device, '系统默认');
-      fillSelect($('output_device'), d.outputs, cfg.audio.output_device, '系统默认');
     } catch (e) {
       setMsg('无法读取音频设备：' + e, true);
     }
@@ -666,10 +712,87 @@
     p.classList.toggle('side', document.querySelector('input[name=layout]:checked').value === 'side_by_side');
   }
 
+  // --- audio devices: what plays, which microphone, headphones or not -----------------------
+  let route = null;  // from audio_route; null until read (or when the helper is missing)
+  let routeFailed = false;
+  const KIND = {
+    bluetooth: '蓝牙耳机', headphones: '有线耳机', usb: 'USB 设备', speakers: '扬声器',
+    builtin: '内置麦克风', virtual: '虚拟设备', display: '显示器', airplay: 'AirPlay', other: '',
+  };
+  const kindOf = (d) => (d && KIND[d.kind]) || '';
+  // the microphone in use: the one picked in the list, or the system's default input
+  function micInUse() {
+    if (!route) return null;
+    const picked = $('device').value;
+    if (!picked) return route.input;
+    return (route.inputs || []).find((i) => i.name.toLowerCase().includes(picked.toLowerCase())) || { name: picked, kind: 'other' };
+  }
+  async function refreshRoute() {
+    try { route = await invoke('audio_route'); routeFailed = false; } catch (e) { route = null; routeFailed = true; }
+    renderRoute();
+  }
+  function renderRoute() {
+    const src = document.querySelector('input[name=source]:checked')?.value;
+    const hp = !!(route && route.headphones);
+    const mic = micInUse();
+    const headsetMic = hp && mic && ['bluetooth', 'usb'].includes(mic.kind);
+    $('src_system_label').textContent = hp ? '耳机里的声音' : '电脑播放的声音';
+    $('src_mic_label').textContent = headsetMic ? '耳机麦克风' : '麦克风';
+    const canRecord = !route || route.system_capture;
+    document.querySelectorAll('input[name=source][value^=system]').forEach((r) => (r.disabled = !canRecord && !r.checked));
+
+    // "播放：AirPods Pro（蓝牙耳机）  麦克风：…"
+    const line = $('route_line');
+    line.replaceChildren();
+    if (route) {
+      const part = (label, d) => {
+        const span = document.createElement('span');
+        const b = document.createElement('b');
+        b.textContent = d.name || '未知设备';
+        const k = kindOf(d);
+        span.append(label, b, k && !(d.name || '').includes(k) ? `（${k}）` : '');
+        return span;
+      };
+      if (src !== 'mic') line.append(part('播放：', route.output));
+      if (src !== 'system' && mic) line.append(part('麦克风：', mic));
+    } else {
+      line.textContent = routeFailed ? '读不到音频设备信息。' : '正在读取音频设备…';
+    }
+    // mark virtual inputs (BlackHole, Teams …) in the list
+    const virtual = new Set((route?.inputs || []).filter((i) => i.kind === 'virtual').map((i) => i.name));
+    for (const o of $('device').options) {
+      if (o.value) o.textContent = o.value + (virtual.has(o.value) ? '（虚拟设备）' : '');
+    }
+
+    const notes = [];
+    const btMic = mic && mic.kind === 'bluetooth';
+    if (src === 'system') {
+      notes.push(canRecord
+        ? '第一次使用时，macOS 会询问是否允许 UnderText 录制系统音频，请点“允许”。如果一直没有字幕，到 系统设置 → 隐私与安全性 → 录屏与系统录音 里检查。'
+        : '录制电脑播放的声音需要 macOS 14.2 或更新的系统。旧系统可以先安装 BlackHole，在“音频 MIDI 设置”里把它加进一个“多输出设备”，然后选“麦克风”并在列表里选 BlackHole。');
+    } else if (src === 'system_mic') {
+      notes.push(hp
+        ? '电脑的声音和你说的话都会出字幕，适合开会时用。你说的话也需要是英文。'
+        : '外放时麦克风也会收到扬声器的声音，所以电脑出声时会自动压低麦克风，避免同一句话出现两次。戴上耳机效果最好。');
+      if (!canRecord) notes.push('录制电脑播放的声音需要 macOS 14.2 或更新的系统。');
+    } else if (src === 'mic' && !canRecord) {
+      notes.push('要给电脑播放的声音加字幕：先安装 BlackHole，在“音频 MIDI 设置”里把它加进一个“多输出设备”，然后在这里选择 BlackHole。');
+    }
+    if ((src === 'mic' || src === 'system_mic') && btMic) {
+      notes.push('使用蓝牙耳机的麦克风时，耳机会切换到通话模式，你听到的声音音质会变差。');
+    }
+    $('source_note').textContent = notes.join('');
+    $('source_note').classList.toggle('hidden', !notes.length);
+  }
+  // headphones plugged in or out: keep the labels current while the window is open
+  setInterval(() => { if (!document.hidden) refreshRoute(); }, 3000);
+  window.addEventListener('focus', refreshRoute);
+  $('device').addEventListener('change', renderRoute);
+
   function syncVisibility() {
     const src = document.querySelector('input[name=source]:checked').value;
-    document.querySelectorAll('[data-src]').forEach((r) => r.classList.toggle('hidden', r.dataset.src !== src));
-    $('mic_note').classList.toggle('hidden', src !== 'mic');
+    document.querySelectorAll('[data-src]').forEach((r) => r.classList.toggle('hidden', !r.dataset.src.split(' ').includes(src)));
+    renderRoute();
     const tr = $('translate').checked;
     $('translate_rows').classList.toggle('hidden', !tr);
     $('translate_off_hint').classList.toggle('hidden', tr);
@@ -694,10 +817,9 @@
     $('draft_on').checked = c.draft.backend !== 'none';
     $('draft_model').value = c.draft.model_dir;
     $('llama_binary').value = c.llama_server.binary;
-    document.querySelector(`input[name=source][value=${c.audio.source}]`).checked = true;
+    // a WAV file (set with the command-line tool) is not offered here: show the microphone
+    (document.querySelector(`input[name=source][value=${c.audio.source}]`) || document.querySelector('input[name=source][value=mic]')).checked = true;
     (document.querySelector(`input[name=layout][value=${c.ui.layout}]`) || document.querySelector('input[name=layout]')).checked = true;
-    $('wav_path').value = c.audio.wav_path;
-    $('play').checked = c.audio.play;
     $('font_size').value = c.ui.font_size;
     $('font_size_en').value = c.ui.font_size_en;
     $('opacity').value = num(c.ui.opacity);
@@ -712,6 +834,9 @@
     $('min_silence_s').value = num(c.asr.min_silence_s);
     $('log_path').value = c.ui.log_path;
     $('power_saving').checked = c.performance.power_saving;
+    $('check_updates').checked = c.updates ? c.updates.check : true;
+    $('click_through').checked = !!c.ui.click_through;
+    $('all_spaces').checked = c.ui.all_spaces !== false;
     syncVisibility();
   }
 
@@ -726,9 +851,6 @@
     c.audio.source = document.querySelector('input[name=source]:checked').value;
     c.ui.layout = document.querySelector('input[name=layout]:checked').value;
     c.audio.device = $('device').value;
-    c.audio.wav_path = $('wav_path').value.trim();
-    c.audio.play = $('play').checked;
-    c.audio.output_device = $('output_device').value;
     c.ui.font_size = parseInt($('font_size').value, 10);
     c.ui.font_size_en = parseInt($('font_size_en').value, 10);
     c.ui.opacity = parseFloat($('opacity').value);
@@ -743,6 +865,9 @@
     c.asr.min_silence_s = parseFloat($('min_silence_s').value) || 0.4;
     c.ui.log_path = $('log_path').value.trim();
     c.performance.power_saving = $('power_saving').checked;
+    c.updates = { ...(c.updates || {}), check: $('check_updates').checked };
+    c.ui.click_through = $('click_through').checked;
+    c.ui.all_spaces = $('all_spaces').checked;
     return c;
   }
 
@@ -795,6 +920,32 @@
     return missing;
   }
 
+  // window settings take effect (and are saved) at once: keep the form, the loaded config and
+  // the unsaved-changes baseline in step, so they never count as unsaved changes
+  function windowSetting(key, on) {
+    $(key).checked = on;
+    if (cfg) cfg.ui[key] = on;
+    if (baseline) {
+      const b = JSON.parse(baseline);
+      b.ui[key] = on;
+      baseline = JSON.stringify(b);
+    }
+    updateDirty();
+  }
+  $('click_through').addEventListener('change', (e) => {
+    e.stopPropagation();
+    invoke('set_click_through', { on: e.target.checked }).catch((err) => setMsg(String(err), true));
+    windowSetting('click_through', e.target.checked);
+  });
+  $('all_spaces').addEventListener('change', (e) => {
+    e.stopPropagation();
+    invoke('set_all_spaces', { on: e.target.checked }).catch((err) => setMsg(String(err), true));
+    windowSetting('all_spaces', e.target.checked);
+  });
+  // switched from the menu bar
+  window.__TAURI__.event.listen('click-through', (e) => windowSetting('click_through', !!e.payload));
+  window.__TAURI__.event.listen('all-spaces', (e) => windowSetting('all_spaces', !!e.payload));
+
   function markClean() {
     baseline = JSON.stringify(fromForm());
     setMsg('');
@@ -817,12 +968,8 @@
     const p = await invoke('pick_folder');
     if (p) { $('models_dir').value = p; check().then(loadPlan); }
   };
-  $('pick_wav').onclick = async () => {
-    const p = await invoke('pick_wav');
-    if (p) $('wav_path').value = p;
-  };
   $('check').onclick = () => check().then(loadPlan);
-  $('refresh').onclick = loadDevices;
+  $('refresh').onclick = () => loadDevices().then(refreshRoute);
   $('show_models').onclick = () => {
     $('advanced').open = true;
     markFirstRows();
@@ -1017,11 +1164,68 @@
     if ((await loadPlan()) && plan.items.length) showAsk();
   });
 
+  // --- updates ---------------------------------------------------------------------------
+  let updateDismissed = '';
+  let updateShown = '';
+  function showUpdate(info) {
+    if (!info || !info.newer || updateDismissed === info.latest) {
+      $('update_banner').classList.add('hidden');
+      return;
+    }
+    updateShown = info.latest;
+    $('update_head').textContent = `有新版本 ${info.latest}（当前 ${info.current}）`;
+    $('update_notes').replaceChildren(...(info.notes || []).map((n) => {
+      const li = document.createElement('li');
+      li.textContent = n;
+      return li;
+    }));
+    $('update_notes').classList.toggle('hidden', !(info.notes || []).length);
+    $('update_banner').classList.remove('hidden');
+  }
+  function updateMsg(text, cls) {
+    $('update_msg').textContent = text;
+    $('update_msg').className = cls || '';
+  }
+  $('update_download').onclick = () => invoke('open_update').catch((e) => setMsg(String(e), true));
+  $('update_later').onclick = () => {
+    updateDismissed = updateShown;  // hidden until a newer version, or the next launch
+    $('update_banner').classList.add('hidden');
+  };
+  $('check_update').onclick = async () => {
+    $('check_update').disabled = true;
+    updateMsg('正在检查…');
+    try {
+      const info = await invoke('check_update');
+      updateDismissed = '';
+      if (info.newer) {
+        updateMsg(`有新版本 ${info.latest}`, 'ok');
+        showUpdate(info);
+      } else {
+        updateMsg('已是最新版本', 'ok');
+      }
+    } catch (e) {
+      updateMsg('无法检查：' + e, 'bad');
+    } finally {
+      $('check_update').disabled = false;
+    }
+  };
+  invoke('get_update').then((u) => {
+    $('app_version').textContent = u.current;
+    if (u.info) {
+      showUpdate(u.info);
+      updateMsg(u.info.newer ? `有新版本 ${u.info.latest}` : '已是最新版本', 'ok');
+    }
+  }).catch(() => {});
+  window.__TAURI__.event.listen('update', (e) => {
+    showUpdate(e.payload);
+    updateMsg(`有新版本 ${e.payload.latest}`, 'ok');
+  });
+
   invoke('get_config').then(async (c) => {
     cfg = c;
     toForm(c);
     markClean();
-    loadDevices().then(markClean);
+    loadDevices().then(markClean).then(refreshRoute);
     await check();
     // first run (or models deleted): offer the download straight away
     if ((await loadPlan()) && plan.items.length) showAsk();

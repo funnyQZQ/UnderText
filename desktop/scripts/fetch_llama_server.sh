@@ -4,7 +4,7 @@
 #
 #   scripts/fetch_llama_server.sh
 #
-# Runs automatically before bundling (beforeBundleCommand in tauri.conf.json) and does
+# Runs automatically from app/src-tauri/build.rs (cargo build / cargo tauri build) and does
 # nothing when the files are already there. Only llama-server and the libraries it loads
 # are kept; they find each other through @loader_path, so they must stay in one folder.
 set -euo pipefail

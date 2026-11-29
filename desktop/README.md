@@ -112,10 +112,22 @@ Run `soak` twice on the same audio, the second time with `--commit-model other-m
 
 The page lines up the sentences of both runs, highlights where the translations differ, flags translations that look too long or too short for the English, and shows GPU time and latency for each run.
 
+## Releasing a new version
+
+1. Raise `version` in `Cargo.toml` (`[workspace.package]`; the app, the `.dmg` name and the update check all read it).
+2. `cd app/src-tauri && cargo tauri build`.
+3. Write the release notes for the update notice in `../undertext-site/notes/<version>.txt`: one change per line, in Chinese.
+4. In `../undertext-site`, run `./upload-dmg.sh`. From then on the site's download buttons send the new `.dmg`, and running apps see the update at their next daily check (or at once with **检查更新** in the settings).
+5. Commit, tag (`git tag -a v<version> -m "UnderText <version>"`) and push, then create a GitHub release for the tag with the same `.dmg`.
+
+The update check (`app/src-tauri/src/update.rs`) reads `https://undertext.leo-draw.xyz/api/latest`, which the site's stats service builds from the `latest.json` that `upload-dmg.sh` writes. It never downloads or installs anything itself.
+
 ## Notes
 
 - The llama-server prompt cache is off by default (`[llama_server] prompt_cache = false`). Qwen3.5 cannot reuse it, and over a long session it grows to several GB. It is worth turning on for full-attention models such as Qwen2.5 or Qwen3.
-- System audio needs a virtual device such as BlackHole for now. Native capture with Core Audio process taps (macOS 14.2+) would remove that step.
+- What the Mac plays is recorded with a Core Audio process tap (macOS 14.2+) in `crates/undertext-engines/src/system_audio.rs`, through the `objc2-core-audio` bindings: a global tap feeds a private aggregate device clocked by the current output, and the tap is built again when the default output changes (headphones plugged in or out). The two tap functions are looked up at run time (`dlsym`), so the app still starts on macOS 13; there, and on 14.0–14.1, BlackHole as an input device still works. `route()` reports the current devices and whether headphones are connected, for the settings window.
+- The app offers no WAV input any more; `undertext-cli run --wav` and `soak` still read WAV files for testing.
+- "Both at once" (`source = "system_mic"`) mixes what the Mac plays with the microphone. Through the speakers the microphone hears them too, so it is turned down while the Mac plays (`system_audio.rs`, `MixSource`).
 - The `.app` includes `llama-server`. Builds run with `cargo run` use Homebrew's (`brew install llama.cpp`).
 - The models come from the project's own repositories, [funnyQZQ/undertext-models](https://huggingface.co/funnyQZQ/undertext-models) on Hugging Face and [funnyqzq/undertext-models](https://modelscope.cn/models/funnyqzq/undertext-models) on ModelScope, laid out like the models folder. `scripts/upload_models.py` uploads them; `scripts/modelscope/README.md` is the model card of both. To add or change a model, upload it to both and add its size to `size_of` in `app/src-tauri/src/download.rs`.
 - The core and engine crates already build on Windows. A Windows release still needs WASAPI loopback capture and packaging.

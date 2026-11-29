@@ -3,6 +3,8 @@
 <plist version="1.0">
 <dict>
   <key>NSMicrophoneUsageDescription</key>
-  <string>UnderText listens to the selected audio input (microphone or a loopback device such as BlackHole) to transcribe and translate speech locally.</string>
+  <string>UnderText 需要收听你选择的麦克风，在本机识别语音并翻译成中文字幕。声音不会上传。</string>
+  <key>NSAudioCaptureUsageDescription</key>
+  <string>UnderText 需要录制电脑播放的声音（视频、会议等），在本机识别语音并翻译成中文字幕。声音不会上传。</string>
 </dict>
 </plist>

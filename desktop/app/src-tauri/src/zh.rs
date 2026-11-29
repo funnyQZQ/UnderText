@@ -69,6 +69,17 @@ const ERRORS: &[(&str, &str)] = &[
     ("failed to create Silero VAD", "无法创建人声检测（Silero VAD）"),
     ("failed to create the ASR recognizer", "无法创建语音识别器"),
     ("failed to create the speaker model", "无法创建说话人识别模型"),
+    // recording what the Mac plays (system_audio.rs)
+    ("recording system audio needs macOS 14.2 or later", "录制电脑播放的声音需要 macOS 14.2 或更新的系统；旧系统可以改用 BlackHole（收听 → 麦克风 → 选择 BlackHole）"),
+    ("listing audio routes is only implemented on macOS", "只有 macOS 上能读取音频设备信息"),
+    ("system audio recording stopped: the output device keeps changing", "录制电脑声音中断了：输出设备一直在切换"),
+    ("system audio recording stopped: ", "录制电脑声音中断了："),
+    ("system audio recording stopped", "录制电脑声音中断了"),
+    ("could not create the system audio tap", "无法创建系统音频捕获"),
+    ("could not create the capture device", "无法创建录音设备"),
+    ("could not start recording", "无法开始录音"),
+    ("unexpected system audio format", "系统音频格式不支持"),
+    ("no output device", "没有可用的输出设备"),
     ("creating ", "无法创建 "),
     ("starting ", "无法启动 "),
     ("reading ", "无法读取 "),
@@ -90,7 +101,8 @@ fn replace_all(msg: &str, table: &[(&str, &str)]) -> String {
                 if let Some(r) = rest.strip_prefix(en) {
                     out.push_str(zh);
                     rest = r;
-                    at_start = false;
+                    // "context: cause" translated to "上下文：cause": the cause starts a part too
+                    at_start = zh.ends_with('：');
                     continue 'outer;
                 }
             }
@@ -120,5 +132,9 @@ mod tests {
         assert_eq!(error("model not found: /x/opening y"), "找不到模型：/x/opening y");
         assert_eq!(warning("draft model missing (/m/opus), running without drafts"), "缺少草稿模型（/m/opus），本次不显示即时草稿");
         assert_eq!(error("something else"), "something else");
+        assert_eq!(
+            error("system audio recording stopped: could not create the system audio tap (-1)"),
+            "录制电脑声音中断了：无法创建系统音频捕获 (-1)"
+        );
     }
 }

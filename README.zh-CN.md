@@ -12,14 +12,14 @@
 
 <p align="center"><a href="README.md">English</a> | 简体中文</p>
 
-UnderText 实时显示英文字幕，并在下方给出中文翻译。字幕在一个小窗口里，始终浮在你正在看的内容上面。语音识别、翻译和说话人识别全部在 Mac 本地运行，不会把任何内容发到网上。
+UnderText 实时显示英文字幕，并在下方给出中文翻译。字幕在一个小窗口里，始终浮在你正在看的内容上面。语音识别、翻译和说话人识别全部在 Mac 本地运行，你的音频和字幕不会离开这台电脑：联网只用于第一次下载模型，以及每天检查一次有没有新版本（可以关闭）。
 
 <p align="center">
   <img src="docs/images/demo.gif" width="880" alt="UnderText 给一期播客加字幕：左边英文，右边中文，每段标出说话人，最新的几个词还是浅色">
 </p>
 <p align="center"><sub>在 MacBook Air M4 上录制，左右排列。浅色的字表示还在识别或翻译。</sub></p>
 
-可以给麦克风、WAV 文件加字幕，也可以把声音转到 [BlackHole](https://github.com/ExistentialAudio/BlackHole)，给 Mac 上正在播放的任何内容（Zoom、Teams、YouTube）加字幕。说话人一句话还没说完，中文就出来了。每个说话人有自己的标签（S1、S2…），换人或停顿时自动另起一段。在 MacBook Air 上连续用几个小时的话，打开省电模式能让它保持凉快。
+可以给 Mac 播放的所有声音（YouTube、Zoom、Google Meet、Teams）加字幕，不管声音从扬声器还是耳机里出来；也可以给麦克风或耳机麦克风加字幕，或者两者同时（适合开会）。连上耳机后，设置里会自动显示成耳机里的声音、耳机麦克风或两者同时。录制 Mac 播放的声音需要 macOS 14.2 或更新的系统；旧系统可以把声音转到 [BlackHole](https://github.com/ExistentialAudio/BlackHole)。说话人一句话还没说完，中文就出来了。每个说话人有自己的标签（S1、S2…），换人或停顿时自动另起一段。字幕窗口可以锁定位置，让鼠标点击直接穿过它落到下面的内容上；左右切换桌面时，它会留在屏幕上的同一位置。在 MacBook Air 上连续用几个小时的话，打开省电模式能让它保持凉快。
 
 ## 工作原理
 
@@ -100,6 +100,10 @@ cd app/src-tauri && cargo tauri build      # 输出在 desktop/target/release/bu
 ```
 
 [desktop/README.md](desktop/README.md)（英文）介绍了编译问题的处理，以及 `undertext-cli`：它在终端里运行同样的处理流程，用来测试和长时间运行。
+
+## 更新
+
+应用每天向 [undertext.leo-draw.xyz](https://undertext.leo-draw.xyz) 查询一次最新版本号（只读取版本信息，不发送关于你或你使用情况的任何数据）。有新版本时，菜单栏菜单里会出现**有新版本**，设置窗口顶部会显示更新内容和下载按钮。下载新的 `.dmg` 后，按第一次的方法安装即可，设置和模型都会保留。不想检查的话，在设置的**关于** → **自动检查更新**里关闭。
 
 ## 性能
 

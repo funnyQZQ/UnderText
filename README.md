@@ -12,14 +12,14 @@
 
 <p align="center">English | <a href="README.zh-CN.md">简体中文</a></p>
 
-UnderText shows live English subtitles with a Chinese translation underneath, in a small window that stays on top of whatever you are watching. Speech recognition, translation and speaker detection all run on the Mac. Nothing is sent over the network.
+UnderText shows live English subtitles with a Chinese translation underneath, in a small window that stays on top of whatever you are watching. Speech recognition, translation and speaker detection all run on the Mac. Your audio and subtitles never leave it: the only network use is downloading the models once and a daily check for a new version, which you can turn off.
 
 <p align="center">
   <img src="docs/images/demo.gif" width="880" alt="UnderText running on a podcast: English on the left, Chinese on the right, each paragraph labelled with its speaker, the newest words still faded">
 </p>
 <p align="center"><sub>Recorded on a MacBook Air M4, side-by-side layout. The faded words are still being recognised or translated.</sub></p>
 
-You can caption your microphone, a WAV file, or anything playing on your Mac (Zoom, Teams, YouTube) by routing the sound through [BlackHole](https://github.com/ExistentialAudio/BlackHole). The Chinese shows up before the speaker has finished the sentence. Each speaker gets a label (S1, S2, …), and a new paragraph starts when the speaker changes or pauses. If you use it for hours on a MacBook Air, turn on power saving to keep it cool.
+You can caption everything your Mac plays (YouTube, Zoom, Google Meet, Teams), whether it comes out of the speakers or your headphones, your microphone or headset microphone, or both at once (handy in meetings). When headphones are connected, the settings say so and offer what you hear in them, their microphone, or both. Recording what the Mac plays needs macOS 14.2 or later; on older systems you can route the sound through [BlackHole](https://github.com/ExistentialAudio/BlackHole) instead. The Chinese shows up before the speaker has finished the sentence. Each speaker gets a label (S1, S2, …), and a new paragraph starts when the speaker changes or pauses. The subtitle window can be locked in place so clicks go through it to whatever is underneath, and it stays put on every desktop as you swipe between them. If you use it for hours on a MacBook Air, turn on power saving to keep it cool.
 
 ## How it works
 
@@ -100,6 +100,10 @@ cd app/src-tauri && cargo tauri build      # output in desktop/target/release/bu
 ```
 
 [desktop/README.md](desktop/README.md) covers build problems and `undertext-cli`, which runs the same pipeline in the terminal for testing and long runs.
+
+## Updates
+
+Once a day the app asks [undertext.leo-draw.xyz](https://undertext.leo-draw.xyz) for the newest version (only that; no data about you or your use). When there is one, the menu bar menu shows **有新版本** (New version) and the settings window shows what changed, with a button that downloads the new `.dmg`. Install it the same way as the first time; settings and models are kept. Turn the check off under **关于** (About) → **自动检查更新** in the settings.
 
 ## Performance
 

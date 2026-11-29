@@ -1,7 +1,7 @@
 //! Audio IO: WAV files, microphone / loopback capture and playback (cpal).
 //!
-//! Every source yields 16 kHz mono f32 chunks. System audio comes from a loopback input
-//! device such as BlackHole.
+//! Every source yields 16 kHz mono f32 chunks. What the Mac plays is recorded by
+//! `system_audio` (macOS 14.2+), or through a loopback input device such as BlackHole.
 
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
@@ -160,6 +160,9 @@ impl Iterator for SourceIter<'_> {
 
 // --- microphone / loopback input ---------------------------------------------------------
 
+/// Maximum queued audio kept in `pending` before dropping stale samples (500 ms at 16 kHz).
+const MAX_PENDING: usize = (SR as usize) / 2;
+
 pub struct MicSource {
     _stream: cpal::Stream,
     rx: Receiver<Vec<f32>>,
@@ -168,6 +171,9 @@ pub struct MicSource {
     chunk: usize,
     delivered: usize,
     stop: Arc<AtomicBool>,
+    requested_device: String,
+    last_audio: Instant,
+    restarts: Vec<Instant>,
     pub device_name: String,
 }
 
@@ -189,32 +195,141 @@ where
     Ok(stream)
 }
 
+fn open_mic_stream(device_name: &str) -> Result<(cpal::Stream, Receiver<Vec<f32>>, u32, String)> {
+    let device = pick_device(true, device_name)?;
+    let name = device.name().unwrap_or_default();
+    let supported = device.default_input_config()?;
+    let config: cpal::StreamConfig = supported.config();
+    let (tx, rx) = mpsc::channel();
+    let stream = match supported.sample_format() {
+        cpal::SampleFormat::F32 => build_input::<f32>(&device, &config, tx)?,
+        cpal::SampleFormat::I16 => build_input::<i16>(&device, &config, tx)?,
+        cpal::SampleFormat::I32 => build_input::<i32>(&device, &config, tx)?,
+        cpal::SampleFormat::U16 => build_input::<u16>(&device, &config, tx)?,
+        other => bail!("unsupported input sample format {other:?}"),
+    };
+    stream.play()?;
+    log::info!("capturing from {name} ({} Hz, {} ch)", config.sample_rate.0, config.channels);
+    Ok((stream, rx, config.sample_rate.0, name))
+}
+
 impl MicSource {
     pub fn open(device_name: &str, chunk_ms: u32, stop: Arc<AtomicBool>) -> Result<Self> {
-        let device = pick_device(true, device_name)?;
-        let name = device.name().unwrap_or_default();
-        let supported = device.default_input_config()?;
-        let config: cpal::StreamConfig = supported.config();
-        let (tx, rx) = mpsc::channel();
-        let stream = match supported.sample_format() {
-            cpal::SampleFormat::F32 => build_input::<f32>(&device, &config, tx)?,
-            cpal::SampleFormat::I16 => build_input::<i16>(&device, &config, tx)?,
-            cpal::SampleFormat::I32 => build_input::<i32>(&device, &config, tx)?,
-            cpal::SampleFormat::U16 => build_input::<u16>(&device, &config, tx)?,
-            other => bail!("unsupported input sample format {other:?}"),
-        };
-        stream.play()?;
-        log::info!("capturing from {name} ({} Hz, {} ch)", config.sample_rate.0, config.channels);
+        let (stream, rx, rate, name) = open_mic_stream(device_name)?;
         Ok(Self {
             _stream: stream,
             rx,
-            resampler: StreamResampler::new(config.sample_rate.0, SR),
+            resampler: StreamResampler::new(rate, SR),
             pending: Vec::new(),
             chunk: (SR * chunk_ms / 1000) as usize,
             delivered: 0,
             stop,
+            requested_device: device_name.to_string(),
+            last_audio: Instant::now(),
+            restarts: Vec::new(),
             device_name: name,
         })
+    }
+
+    pub fn chunk_len(&self) -> usize {
+        self.chunk
+    }
+
+    /// Re-open the microphone stream when Bluetooth switches profile (A2DP <-> HFP) or the
+    /// input device stalls.
+    fn try_restart(&mut self) {
+        let now = Instant::now();
+        self.restarts.retain(|t| now.duration_since(*t) < Duration::from_secs(60));
+        if self.restarts.len() >= 10 {
+            return;
+        }
+        self.restarts.push(now);
+        match open_mic_stream(&self.requested_device) {
+            Ok((stream, rx, rate, name)) => {
+                self._stream = stream;
+                self.rx = rx;
+                self.resampler = StreamResampler::new(rate, SR);
+                self.pending.clear();
+                self.device_name = name;
+                self.last_audio = Instant::now();
+            }
+            Err(e) => {
+                log::warn!("could not reopen microphone: {e:#}");
+                self.last_audio = Instant::now();
+            }
+        }
+    }
+
+    /// Drain all currently queued blocks from the channel without blocking, capping backlog
+    /// so speech is never delayed by seconds.
+    pub fn drain_pending(&mut self) {
+        let mut got_any = false;
+        loop {
+            match self.rx.try_recv() {
+                Ok(block) => {
+                    got_any = true;
+                    let out = self.resampler.process(&block);
+                    self.pending.extend(out);
+                }
+                Err(mpsc::TryRecvError::Empty) => break,
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    self.try_restart();
+                    break;
+                }
+            }
+        }
+        if got_any {
+            self.last_audio = Instant::now();
+        } else if self.last_audio.elapsed() > Duration::from_millis(1500) {
+            log::info!("microphone stream stalled; reopening {}", self.device_name);
+            self.try_restart();
+        }
+        let max_keep = MAX_PENDING.max(self.chunk * 2);
+        if self.pending.len() > max_keep {
+            let drop_n = self.pending.len() - self.chunk;
+            self.pending.drain(..drop_n);
+        }
+    }
+
+    /// Pop up to one chunk of samples immediately, padding with silence if fewer are ready.
+    pub fn pop_chunk_or_silence(&mut self) -> Vec<f32> {
+        self.drain_pending();
+        let take = self.pending.len().min(self.chunk);
+        let mut out = Vec::with_capacity(self.chunk);
+        out.extend(self.pending.drain(..take));
+        if out.len() < self.chunk {
+            out.resize(self.chunk, 0.0);
+        }
+        self.delivered += out.len();
+        out
+    }
+
+    /// Wait up to `timeout` until at least one chunk is available (or drain what arrives).
+    pub fn poll_chunk(&mut self, timeout: Duration) -> Option<Vec<f32>> {
+        let deadline = Instant::now() + timeout;
+        self.drain_pending();
+        while self.pending.len() < self.chunk {
+            if self.stop.load(Ordering::SeqCst) {
+                return None;
+            }
+            let Some(rem) = deadline.checked_duration_since(Instant::now()) else {
+                break;
+            };
+            match self.rx.recv_timeout(rem) {
+                Ok(block) => {
+                    self.last_audio = Instant::now();
+                    let out = self.resampler.process(&block);
+                    self.pending.extend(out);
+                    self.drain_pending();
+                }
+                Err(RecvTimeoutError::Timeout) => break,
+                Err(RecvTimeoutError::Disconnected) => {
+                    self.try_restart();
+                    break;
+                }
+            }
+        }
+        Some(self.pop_chunk_or_silence())
     }
 }
 
@@ -226,11 +341,22 @@ impl AudioSource for MicSource {
             }
             match self.rx.recv_timeout(Duration::from_millis(200)) {
                 Ok(block) => {
+                    self.last_audio = Instant::now();
                     let out = self.resampler.process(&block);
                     self.pending.extend(out);
+                    self.drain_pending();
                 }
-                Err(RecvTimeoutError::Timeout) => continue,
-                Err(RecvTimeoutError::Disconnected) => return None,
+                Err(RecvTimeoutError::Timeout) => {
+                    if self.last_audio.elapsed() > Duration::from_millis(1500) {
+                        log::info!("microphone stream stalled; reopening {}", self.device_name);
+                        self.try_restart();
+                    }
+                    continue;
+                }
+                Err(RecvTimeoutError::Disconnected) => {
+                    self.try_restart();
+                    continue;
+                }
             }
         }
         let rest = self.pending.split_off(self.chunk);

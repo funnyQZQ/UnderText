@@ -3,8 +3,7 @@
   "productName": "UnderText",
   "identifier": "dev.undertext.desktop",
   "build": {
-    "frontendDist": "../ui",
-    "beforeBundleCommand": "bash -c 'cd \"$(git rev-parse --show-toplevel)/desktop\" && scripts/fetch_llama_server.sh'"
+    "frontendDist": "../ui"
   },
   "app": {
     "withGlobalTauri": true,

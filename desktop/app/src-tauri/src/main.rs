@@ -12,6 +12,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod download;
+mod net;
+mod update;
 mod zh;
 
 use std::path::PathBuf;
@@ -41,6 +43,9 @@ struct Runner {
 struct TrayItems {
     start: MenuItem<Wry>,
     click_through: CheckMenuItem<Wry>,
+    menu: Menu<Wry>,
+    /// "有新版本 …" at the top of the menu, once a newer version was found.
+    update: Option<MenuItem<Wry>>,
 }
 
 struct AppState {
@@ -56,6 +61,8 @@ struct AppState {
     /// Subtitles of the current (or last) run and when it started, for saving to a file.
     board: Mutex<Option<(Arc<SubtitleBoard>, chrono::DateTime<chrono::Local>)>>,
     downloader: download::Downloader,
+    /// What the last update check found (None: not checked yet, or it failed).
+    update: Mutex<Option<update::UpdateInfo>>,
 }
 
 #[derive(Debug, Clone, Serialize, Default)]
@@ -174,6 +181,95 @@ fn download_cancel(state: State<AppState>) {
     state.downloader.cancel();
 }
 
+/// Current output and input devices, whether headphones are connected and whether this Mac
+/// can record what it plays (macOS 14.2+); polled by the settings window.
+#[tauri::command]
+async fn audio_route() -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(undertext_engines::system_audio::route)
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| zh::error(&format!("{e:#}")))
+}
+
+/// Version of this build and what the last update check found.
+#[tauri::command]
+fn get_update(state: State<AppState>) -> serde_json::Value {
+    let info = state.update.lock().unwrap().clone();
+    serde_json::json!({ "current": update::CURRENT, "info": info })
+}
+
+/// "检查更新" in the settings: check now, whether or not automatic checks are on.
+#[tauri::command]
+async fn check_update(app: AppHandle) -> Result<update::UpdateInfo, String> {
+    let info = tauri::async_runtime::spawn_blocking(update::check).await.map_err(|e| e.to_string())??;
+    apply_update(&app, info.clone());
+    Ok(info)
+}
+
+/// Open the download page of the version found by the last check.
+#[tauri::command]
+fn open_update(state: State<AppState>) -> Result<(), String> {
+    let url = state.update.lock().unwrap().as_ref().map(|u| u.url.clone()).ok_or("还没有检查到新版本")?;
+    if !update::allowed(&url) {
+        return Err("下载地址无效".into());
+    }
+    std::process::Command::new("open").arg(&url).spawn().map(|_| ()).map_err(|e| format!("无法打开 {url}：{e}"))
+}
+
+/// Keep what a check found; for a newer version, add it to the tray menu and tell the
+/// settings window.
+fn apply_update(app: &AppHandle, info: update::UpdateInfo) {
+    let state = app.state::<AppState>();
+    *state.update.lock().unwrap() = Some(info.clone());
+    if !info.newer {
+        return;
+    }
+    let label = format!("有新版本 {}…", info.latest);
+    // menu calls hop to the main thread, which may be waiting for the tray lock in a menu
+    // handler: take what is needed out of the lock first (as set_status does)
+    let (menu, existing) = match state.tray.lock().unwrap().as_ref() {
+        Some(t) => (t.menu.clone(), t.update.clone()),
+        None => return,
+    };
+    match existing {
+        Some(item) => {
+            let _ = item.set_text(&label);
+        }
+        None => {
+            if let Ok(item) = MenuItem::with_id(app, "update", &label, true, None::<&str>) {
+                let _ = menu.insert(&item, 0);
+                if let Ok(sep) = PredefinedMenuItem::separator(app) {
+                    let _ = menu.insert(&sep, 1);
+                }
+                if let Some(t) = state.tray.lock().unwrap().as_mut() {
+                    t.update = Some(item);
+                }
+            }
+        }
+    }
+    let _ = app.emit_to("settings", "update", info);
+}
+
+/// Check shortly after launch and then once a day, while automatic checks are on.
+fn start_update_checks(app: AppHandle) {
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(15)); // let the app finish starting first
+        loop {
+            let on = app.state::<AppState>().config.lock().unwrap().updates.check;
+            if on {
+                match update::check() {
+                    Ok(info) => {
+                        log::info!("update check: this is {}, latest is {}", info.current, info.latest);
+                        apply_update(&app, info);
+                    }
+                    Err(e) => log::info!("update check failed: {e}"),
+                }
+            }
+            std::thread::sleep(Duration::from_secs(24 * 3600));
+        }
+    });
+}
+
 /// Open one of the model download pages, or the models folder in Finder, for
 /// downloading the models by hand. Only these three targets can be opened.
 #[tauri::command]
@@ -231,6 +327,24 @@ fn stop(app: AppHandle) {
 #[tauri::command]
 fn set_click_through(app: AppHandle, on: bool) -> Result<(), String> {
     apply_click_through(&app, on)
+}
+
+#[tauri::command]
+fn set_all_spaces(app: AppHandle, on: bool) {
+    apply_all_spaces(&app, on);
+}
+
+/// Change a setting that takes effect at once (not with "保存并重新开始") and save it.
+fn save_setting(app: &AppHandle, f: impl FnOnce(&mut AppConfig)) {
+    let state = app.state::<AppState>();
+    let cfg = {
+        let mut c = state.config.lock().unwrap();
+        f(&mut c);
+        c.clone()
+    };
+    if let Err(e) = cfg.save(&state.config_path) {
+        log::error!("saving settings: {e:#}");
+    }
 }
 
 /// Ask where to save, then write what was said in the current (or last) run as text:
@@ -404,6 +518,11 @@ fn run_pipeline(app: &AppHandle, cfg: &AppConfig, stop: Arc<AtomicBool>) -> anyh
         undertext_core::config::SourceKind::Mic if cfg.audio.device.is_empty() => "默认输入设备".to_string(),
         undertext_core::config::SourceKind::Mic => cfg.audio.device.clone(),
         undertext_core::config::SourceKind::Wav => cfg.audio.wav_path.rsplit(['/', '\\']).next().unwrap_or("").to_string(),
+        undertext_core::config::SourceKind::System => "电脑播放的声音".to_string(),
+        undertext_core::config::SourceKind::SystemMic => format!(
+            "电脑播放的声音和{}",
+            if cfg.audio.device.is_empty() { "默认麦克风".to_string() } else { cfg.audio.device.clone() }
+        ),
     };
     set_status(app, |s| {
         s.message = format!("正在收听：{source_name}");
@@ -545,10 +664,12 @@ fn show_window(app: &AppHandle, label: &str) {
     }
 }
 
+/// Lock the subtitle window: it stays where it is and clicks go through it. Saved.
 fn apply_click_through(app: &AppHandle, on: bool) -> Result<(), String> {
     if let Some(w) = app.get_webview_window("overlay") {
         w.set_ignore_cursor_events(on).map_err(|e| e.to_string())?;
     }
+    save_setting(app, |c| c.ui.click_through = on);
     let item = app.state::<AppState>().tray.lock().unwrap().as_ref().map(|t| t.click_through.clone());
     if let Some(item) = item {
         let _ = item.set_checked(on);
@@ -557,9 +678,40 @@ fn apply_click_through(app: &AppHandle, on: bool) -> Result<(), String> {
     Ok(())
 }
 
+/// Show the subtitle window on every desktop (Space), in the same place: swiping between
+/// desktops leaves it where it is. Saved. (Other apps' full-screen Spaces stay out of reach.)
+fn apply_all_spaces(app: &AppHandle, on: bool) {
+    save_setting(app, |c| c.ui.all_spaces = on);
+    let Some(w) = app.get_webview_window("overlay") else { return };
+    #[cfg(target_os = "macos")]
+    if let Ok(ptr) = w.ns_window() {
+        let ptr = ptr as usize;
+        // AppKit windows are changed on the main thread
+        let _ = w.run_on_main_thread(move || unsafe {
+            use objc2_app_kit::{NSWindow, NSWindowCollectionBehavior as B};
+            let window = &*(ptr as *const NSWindow);
+            let mut b = window.collectionBehavior();
+            // CanJoinAllSpaces: on every desktop; Stationary: doesn't slide away with the
+            // desktop when switching; FullScreenAuxiliary: may sit next to full-screen windows
+            let all = B::CanJoinAllSpaces | B::FullScreenAuxiliary | B::Stationary;
+            if on {
+                b.remove(B::MoveToActiveSpace);
+                b.insert(all);
+            } else {
+                b.remove(all);
+            }
+            window.setCollectionBehavior(b);
+        });
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = w.set_visible_on_all_workspaces(on);
+    let _ = app.emit("all-spaces", on);
+}
+
 fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let start = MenuItem::with_id(app, "toggle", "开始字幕", true, None::<&str>)?;
-    let click = CheckMenuItem::with_id(app, "click_through", "锁定字幕窗口（鼠标穿透）", true, false, None::<&str>)?;
+    let locked = app.state::<AppState>().config.lock().unwrap().ui.click_through;
+    let click = CheckMenuItem::with_id(app, "click_through", "锁定字幕窗口（鼠标穿透）", true, locked, None::<&str>)?;
     let show = MenuItem::with_id(app, "show", "显示 / 隐藏字幕", true, None::<&str>)?;
     let settings = MenuItem::with_id(app, "settings", "设置…", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "退出 UnderText", true, None::<&str>)?;
@@ -586,7 +738,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
                     }
                 }
             }
-            "settings" => show_window(app, "settings"),
+            "settings" | "update" => show_window(app, "settings"),
             "quit" => {
                 stop_pipeline(app);
                 // wait off the main thread so the llama-server processes are killed first
@@ -602,7 +754,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
             _ => {}
         })
         .build(app)?;
-    *app.state::<AppState>().tray.lock().unwrap() = Some(TrayItems { start, click_through: click });
+    *app.state::<AppState>().tray.lock().unwrap() = Some(TrayItems { start, click_through: click, menu, update: None });
     Ok(())
 }
 
@@ -614,17 +766,25 @@ fn main() {
             let dir = app.path().app_config_dir()?;
             let config_path = dir.join("config.toml");
             let first_run = !config_path.exists();
+            // the defaults for this app: models in its own data folder (a relative "models" would
+            // point at "/" for an app opened from Finder, which is read-only)
+            let app_defaults = AppConfig {
+                models_dir: app.path().app_data_dir()?.join("models").display().to_string(),
+                ..Default::default()
+            };
             let config = if first_run {
-                let cfg = AppConfig {
-                    models_dir: app.path().app_data_dir()?.join("models").display().to_string(),
-                    ..Default::default()
-                };
+                let mut cfg = app_defaults;
+                // new users mostly want subtitles for what the Mac plays (macOS 14.2+)
+                if undertext_engines::system_audio::system_capture_available() {
+                    cfg.audio.source = undertext_core::config::SourceKind::System;
+                }
                 let _ = cfg.save(&config_path);
                 cfg
             } else {
+                // e.g. a setting written by a newer version: keep going with this app's defaults
                 AppConfig::load(&config_path).unwrap_or_else(|e| {
                     log::error!("{e:#}; using defaults");
-                    AppConfig::default()
+                    app_defaults
                 })
             };
             let setup_needed = first_run || config.required_models().iter().any(|m| !m.2);
@@ -637,10 +797,21 @@ fn main() {
                 tray: Mutex::new(None),
                 board: Mutex::new(None),
                 downloader: Default::default(),
+                update: Mutex::new(None),
             });
             build_tray(app.handle())?;
+            start_update_checks(app.handle().clone());
             place_overlay(app.handle());
             show_window(app.handle(), "overlay");
+            let (locked, all_spaces) = {
+                let state = app.state::<AppState>();
+                let c = state.config.lock().unwrap();
+                (c.ui.click_through, c.ui.all_spaces)
+            };
+            apply_all_spaces(app.handle(), all_spaces);
+            if locked {
+                let _ = apply_click_through(app.handle(), true);
+            }
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory); // tray app, no Dock icon
             if setup_needed {
@@ -671,12 +842,17 @@ fn main() {
             start,
             stop,
             set_click_through,
+            set_all_spaces,
             save_transcript,
             open_settings,
             download_plan,
             download_start,
             download_cancel,
-            open_for_manual_download
+            open_for_manual_download,
+            get_update,
+            check_update,
+            open_update,
+            audio_route
         ])
         .run(tauri::generate_context!())
         .expect("error while running UnderText");

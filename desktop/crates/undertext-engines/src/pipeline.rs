@@ -19,6 +19,7 @@ use undertext_core::{Engine, SentenceTracker, SubtitleBoard, TranslationControll
 use crate::audio::{AudioSource, MicSource, Pacing, WavSource};
 use crate::llama::{find_llama_server, LlamaServerClient, LlamaServerProcess, ServerSpec};
 use crate::sherpa::{SileroVad, SpeakerEmbedder, TransducerFiles, TransducerRecognizer};
+use crate::system_audio::{self, MixSource, SystemSource};
 
 /// Overrides typically set from the command line or the UI for one run.
 #[derive(Debug, Clone, Default)]
@@ -224,6 +225,14 @@ pub fn open_source(cfg: &AppConfig, stop: Arc<AtomicBool>) -> Result<Box<dyn Aud
     let au = &cfg.audio;
     Ok(match au.source {
         SourceKind::Mic => Box::new(MicSource::open(&au.device, au.chunk_ms, stop)?),
+        SourceKind::System => Box::new(SystemSource::open(au.chunk_ms, stop)?),
+        SourceKind::SystemMic => {
+            // through the speakers the microphone hears them too: turn it down while the Mac plays
+            let speakers = system_audio::route()
+                .map(|r| !r["headphones"].as_bool().unwrap_or(false))
+                .unwrap_or(true);
+            Box::new(MixSource::open(&au.device, speakers, au.chunk_ms, stop)?)
+        }
         SourceKind::Wav => {
             if au.wav_path.is_empty() {
                 bail!("no WAV file selected");

@@ -317,6 +317,7 @@
     document.body.classList.toggle('no-zh', cfg.translate === false);
     document.body.classList.toggle('side', cfg.ui.layout === 'side_by_side');
     document.body.classList.toggle('labels', !!cfg.diarization.enabled);
+    document.body.classList.toggle('locked', !!cfg.ui.click_through);
     renderLines(true);
   }
 
